@@ -1,0 +1,38 @@
+{
+  "raw text": [
+    0.5538,
+    0.0036
+  ],
+  "all steps": [
+    0.5532,
+    0.0058
+  ],
+  "all but noise": [
+    0.5532,
+    0.0058
+  ],
+  "all but diacritics": [
+    0.5523,
+    0.0043
+  ],
+  "all but letters": [
+    0.5534,
+    0.0026
+  ],
+  "all but repeats": [
+    0.5526,
+    0.0047
+  ],
+  "all but emojis": [
+    0.5532,
+    0.0058
+  ],
+  "word_lr, raw text": [
+    0.5022,
+    0.0043
+  ],
+  "word_lr, all steps": [
+    0.5121,
+    0.0042
+  ]
+}

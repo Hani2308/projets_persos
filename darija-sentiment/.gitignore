@@ -1,0 +1,6 @@
+data/
+__pycache__/
+*.pyc
+.venv/
+results/test_predictions.csv
+results/llm_*_predictions.csv
