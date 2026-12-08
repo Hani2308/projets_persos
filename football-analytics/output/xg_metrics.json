@@ -1,0 +1,51 @@
+{
+  "Logistic regression": {
+    "log_loss": 0.2342,
+    "brier": 0.0664,
+    "auc": 0.8253,
+    "xg_sum": 235.9,
+    "goals": 230
+  },
+  "Gradient boosting": {
+    "log_loss": 0.2443,
+    "brier": 0.0686,
+    "auc": 0.8086,
+    "xg_sum": 232.5,
+    "goals": 230
+  },
+  "StatsBomb xG (benchmark)": {
+    "log_loss": 0.2287,
+    "brier": 0.0643,
+    "auc": 0.8321,
+    "xg_sum": 225.7,
+    "goals": 230
+  },
+  "Baseline (constant rate)": {
+    "log_loss": 0.2982,
+    "brier": 0.0804,
+    "auc": 0.5,
+    "xg_sum": 225.6,
+    "goals": 230
+  },
+  "penalty_xg": 0.768,
+  "n_train": 7267,
+  "n_test": 2610,
+  "selected_model": "Logistic regression",
+  "feature_importance_logloss": {
+    "distance": 0.0915,
+    "angle": 0.0354,
+    "defenders_in_cone": 0.0123,
+    "is_header": 0.012,
+    "gk_off_line": 0.0079,
+    "shot_type": 0.0069,
+    "technique": 0.0026,
+    "gk_distance": 0.0019,
+    "assist_type": 0.0017,
+    "x": 0.0017,
+    "first_time": 0.0008,
+    "one_on_one": 0.0006,
+    "under_pressure": 0.0,
+    "play_pattern": -0.0002,
+    "y_abs": -0.0002
+  }
+}
