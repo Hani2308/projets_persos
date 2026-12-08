@@ -42,19 +42,44 @@ Most RAG demos stop at "it answered my three test questions". This repo measures
 
 `answer: null` means "not in the passages". The pipeline then checks that the evidence string appears **verbatim** in a cited passage. If it does not (an invented quote, or a wrong citation), the answer is dropped and treated as an abstention. That turns "the model said it was grounded" into something the code actually checks.
 
-`scripts/eval_answers.py` runs this on a balanced sample of answerable and unanswerable SQuAD v2 questions and reports:
-- EM / F1 on answerable questions, and how often the gold passage was in the context (so retrieval misses are not blamed on the LLM);
-- the abstention rate on unanswerable questions, and abstention precision;
-- answers rejected by the grounding check, JSON parse errors, and latency.
+`scripts/eval_answers.py` runs this on 100 answerable and 100 unanswerable SQuAD v2 questions, with the fusion retriever's top 3 passages as context. It reports EM / F1, how often the gold passage was in the context (so retrieval misses aren't blamed on the LLM), the abstention rate on unanswerable questions, and what the grounding check rejected.
 
-Two backends: **Claude** (Anthropic SDK) and any **OpenAI-compatible** endpoint, so it runs against a local Ollama model for free.
+### qwen2.5:3b, local, CPU
+
+| | |
+|---|---|
+| gold passage in the top 3 | 92 / 100 |
+| answerable: answered / EM / F1 | 62% / **0.43** / 0.48 |
+| answerable: EM on the answers it did give | 0.69 |
+| unanswerable: abstained (model or check) | **70 / 100** |
+| answers dropped by the grounding check | 44 (25 on answerable questions, 19 on unanswerable) |
+| invalid JSON | 5 / 200 |
+| prompt size, latency | ~660 tokens, 25 s / question |
+
+The first run gave an answer rate of 4%, which looked like a model that refuses everything. It wasn't. The model was quoting the passage header too: `"(Rhine) At the end of World War I..."` instead of `"At the end of World War I..."`. The verbatim check rejected 126 of 200 answers for that alone. The check now strips the `[n]` and `(Title)` the model copies from the prompt, and anything else still has to match the passage word for word. Lesson learned: look at the rejected outputs before reading the headline number.
+
+What the check is worth, measured on the same 200 replies:
+
+| | answer rate (answerable) | EM | unanswerable questions answered anyway |
+|---|---|---|---|
+| model output as is | 87% | 0.58 | 49 / 100 |
+| with the grounding check | 62% | 0.43 | **30 / 100** |
+
+It stops 19 hallucinated answers and costs 15 correct ones. That's a poor trade for a 3B model, and the reason is in the rejected rows. When the model invents an answer, it usually quotes a real sentence from the passage and then answers something that sentence doesn't support, so the quote passes. What the check mostly catches is sloppy quoting: two sentences stitched together, a light paraphrase, a citation pointing at the wrong passage. To catch the first kind, the check would have to test whether the quote supports the answer, not only whether it exists (see Limits).
+
+The other lesson: on SQuAD v2 a 3B model can't tell "the passage is about this" from "the passage answers this". It answers 49% of the unanswerable questions when left alone. I'd want to see the same table for a larger model before deciding whether the check belongs in the pipeline.
+
+Raw replies and per-question results are in `results/answers_qwen2.5_3b.json`. `--rescore` re-grades a saved run without calling the model again, which is how the numbers above were produced after fixing the check.
+
+Two backends: **Claude** (Anthropic SDK) and any **OpenAI-compatible** endpoint, such as a local Ollama model.
 
 ```bash
-export ANTHROPIC_API_KEY=...
-python scripts/eval_answers.py --backend anthropic --model claude-haiku-5-5 --n 300
+ollama pull qwen2.5:3b
+python scripts/eval_answers.py --backend openai --model qwen2.5:3b --n 200 --k 3
+python scripts/eval_answers.py --rescore results/answers_qwen2.5_3b.json
 
-ollama pull qwen2.5:7b
-python scripts/eval_answers.py --backend openai --model qwen2.5:7b --n 300
+export ANTHROPIC_API_KEY=...
+python scripts/eval_answers.py --backend anthropic --model claude-haiku-5-5 --n 200 --k 3
 ```
 
 ## Run it
@@ -94,4 +119,4 @@ python scripts/eval_retrieval.py --st BAAI/bge-small-en-v1.5 \
 
 - SQuAD questions overlap lexically with their passages, which favours BM25. On real user questions (short, vague, paraphrased), dense retrieval matters more, and I would expect the fusion weight to move.
 - One relevant passage per question. In real corpora several passages can be correct, so Recall@k here is a lower bound.
-- The grounding check is string-based. It catches invented quotes, not a real quote used to support the wrong answer. An NLI model or an LLM judge would be the next step.
+- The grounding check is string-based. It catches invented quotes, not a real quote used to support the wrong answer, and the qwen run above shows that the second case is the common one. An NLI model checking that the quote entails the answer would be the next step.

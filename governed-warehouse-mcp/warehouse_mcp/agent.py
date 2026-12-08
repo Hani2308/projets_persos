@@ -3,14 +3,16 @@
     export ANTHROPIC_API_KEY=...
     python -m warehouse_mcp.agent "Which contract type churns the most, and how much MRR does it lose?"
 
+    LLM_BACKEND=openai python -m warehouse_mcp.agent "..."     # local model through Ollama
+
 No framework: the loop is short enough to read, which is the point.
 """
 import asyncio
 import json
+import os
 import sys
 from contextlib import AsyncExitStack
 
-import anthropic
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -26,7 +28,11 @@ class Agent:
         self.model, self.max_turns = model, max_turns
         self.server = StdioServerParameters(command=sys.executable, args=["-m", "warehouse_mcp.server", *server_args])
         self.allowed = set(allowed_tools) if allowed_tools else None
-        self.client = anthropic.AsyncAnthropic()
+        self.client = self._client()
+
+    def _client(self):
+        import anthropic
+        return anthropic.AsyncAnthropic()
 
     async def __aenter__(self):
         self._stack = AsyncExitStack()
@@ -67,6 +73,52 @@ class Agent:
         return "Stopped: too many turns.", trace
 
 
+class OpenAIAgent(Agent):
+    """Same loop for any OpenAI-compatible endpoint that supports tool calling
+    (Ollama, vLLM, LM Studio...). Default: a local Ollama server."""
+
+    def __init__(self, model="qwen2.5:7b", base_url=None, **kw):
+        self.base_url = (base_url or os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")).rstrip("/")
+        super().__init__(model=model, **kw)
+
+    def _client(self):
+        import httpx
+        return httpx.AsyncClient(timeout=600)
+
+    async def ask(self, question):
+        tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                                   "parameters": t["input_schema"]}} for t in self.tools]
+        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]
+        trace = {"tool_calls": 0, "tool_errors": 0, "input_tokens": 0, "output_tokens": 0}
+        for _ in range(self.max_turns):
+            r = await self.client.post(f"{self.base_url}/chat/completions", json={
+                "model": self.model, "temperature": 0, "max_tokens": 1500, "messages": messages, "tools": tools})
+            r.raise_for_status()
+            body = r.json()
+            usage = body.get("usage", {})
+            trace["input_tokens"] += usage.get("prompt_tokens", 0)
+            trace["output_tokens"] += usage.get("completion_tokens", 0)
+            msg = body["choices"][0]["message"]
+            calls = msg.get("tool_calls") or []
+            messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls} if calls
+                            else {"role": "assistant", "content": msg.get("content") or ""})
+            if not calls:
+                return msg.get("content") or "", trace
+            for call in calls:
+                trace["tool_calls"] += 1
+                fn = call["function"]
+                try:
+                    args = json.loads(fn["arguments"]) if isinstance(fn["arguments"], str) else fn["arguments"]
+                    res = await self.session.call_tool(fn["name"], args or {})
+                    payload = "\n".join(c.text for c in res.content if c.type == "text")
+                except Exception as e:  # bad JSON or unknown tool: tell the model, let it retry
+                    payload = json.dumps({"error": str(e)})
+                if '"error"' in payload[:20]:
+                    trace["tool_errors"] += 1
+                messages.append({"role": "tool", "tool_call_id": call.get("id", fn["name"]), "content": payload})
+        return "Stopped: too many turns.", trace
+
+
 def final_json(text):
     for line in reversed(text.strip().splitlines()):
         line = line.strip().strip("`")
@@ -79,7 +131,8 @@ def final_json(text):
 
 
 async def _main(question):
-    async with Agent() as agent:
+    agent_cls = OpenAIAgent if os.getenv("LLM_BACKEND") == "openai" else Agent
+    async with agent_cls() as agent:
         text, trace = await agent.ask(question)
     print(text)
     print(trace, file=sys.stderr)

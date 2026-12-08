@@ -86,3 +86,12 @@ async def test_unknown_metric_error_lists_alternatives(server):
     async with create_connected_server_and_client_session(mcp._mcp_server) as s:
         out = await call(s, "query_metric", metrics=["revenue"])
         assert "Available:" in out["error"] and "mrr" in out["error"]
+
+
+async def test_empty_filter_result_lists_valid_values(server):
+    mcp, _ = server
+    async with create_connected_server_and_client_session(mcp._mcp_server) as s:
+        out = await call(s, "query_metric", metrics=["churn_rate"],
+                         filters=[{"dimension": "contract", "op": "=", "value": "month-to-month"}])
+        assert out["rows"] == [] or out["rows"] == [[None]]
+        assert "Month-to-month" in out["note"]

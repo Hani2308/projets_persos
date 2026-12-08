@@ -38,10 +38,14 @@ def parse(raw):
         out = json.loads(m.group(0))
     except json.JSONDecodeError:
         return {"answer": None, "citations": [], "evidence": "", "parse_error": True}
+    if not isinstance(out, dict):
+        return {"answer": None, "citations": [], "evidence": "", "parse_error": True}
     out.setdefault("citations", [])
-    out.setdefault("evidence", "")
-    if isinstance(out.get("answer"), str) and not out["answer"].strip():
-        out["answer"] = None
+    out["evidence"] = str(out.get("evidence") or "")
+    a = out.get("answer")
+    if a is not None and not isinstance(a, str):
+        a = str(a)  # small models sometimes return a bare number: {"answer": 1876}
+    out["answer"] = a.strip() if a and a.strip() else None
     return out
 
 
@@ -49,11 +53,28 @@ def _squash(s):
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
+def _clean_quote(ev, passages):
+    """Undo formatting the model copies from the prompt: "[2]", "(Title)", quote marks.
+
+    A 3B model does this on roughly half its answers. Without this step those answers
+    are rejected for a formatting reason, which says nothing about whether they're grounded.
+    """
+    ev = ev.strip().strip('"\u201c\u201d').strip()
+    ev = re.sub(r"^\[\d+\]\s*", "", ev)
+    for p in passages:
+        prefix = f"({p.title})"
+        if ev.startswith(prefix):
+            return ev[len(prefix):].strip()
+    if ev.startswith("(") and ")" not in ev[:40]:
+        ev = ev[1:]  # stray bracket left over from the "(Title)" pattern
+    return ev
+
+
 def check_grounding(out, passages):
     """True if the evidence quote appears in one of the cited passages."""
     if out.get("answer") is None:
         return True
-    ev = _squash(out.get("evidence", ""))
+    ev = _squash(_clean_quote(out.get("evidence") or "", passages))
     if len(ev) < 10:
         return False
     cited = [passages[c - 1] for c in out["citations"] if isinstance(c, int) and 1 <= c <= len(passages)]
@@ -94,11 +115,20 @@ class OpenAICompatible:
         return body["choices"][0]["message"]["content"], body.get("usage", {})
 
 
-def answer(llm, question, passages):
-    raw, usage = llm(question, passages)
+def grade(raw, passages):
+    """Parse a raw model reply and apply the grounding check."""
     out = parse(raw)
+    out["raw_answer"] = out.get("answer")
     out["grounded"] = check_grounding(out, passages)
     if not out["grounded"]:
         out["answer"] = None
+    return out
+
+
+def answer(llm, question, passages):
+    raw, usage = llm(question, passages)
+    out = grade(raw, passages)
+    out["raw"] = raw
     out["usage"] = usage
     return out
+

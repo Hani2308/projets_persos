@@ -2,4 +2,4 @@ data/
 __pycache__/
 *.pyc
 .venv/
-results/answers_*.json
+results/*.partial.jsonl

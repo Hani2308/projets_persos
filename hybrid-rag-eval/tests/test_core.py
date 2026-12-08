@@ -70,9 +70,15 @@ def test_parse_and_grounding():
     assert not generate.check_grounding(invented, ctx)
     wrong_cite = generate.parse('{"answer": "Rabat", "citations": [3], "evidence": "Rabat is the capital of Morocco"}')
     assert not generate.check_grounding(wrong_cite, ctx)
+    # small models often copy the "(Title)" header from the prompt into the quote
+    titled = {"answer": "Rabat", "citations": [1], "evidence": f'"({ctx[0].title}) Rabat is the capital of Morocco"'}
+    assert generate.check_grounding(titled, ctx)
+    numbered = {"answer": "Rabat", "citations": [1], "evidence": f"[1] ({ctx[0].title}) Rabat is the capital of Morocco"}
+    assert generate.check_grounding(numbered, ctx)
     abstain = generate.parse('{"answer": null, "citations": [], "evidence": ""}')
     assert abstain["answer"] is None and generate.check_grounding(abstain, ctx)
     assert generate.parse("not json at all")["parse_error"]
+    assert generate.parse('{"answer": 1876, "citations": [1], "evidence": "x"}')["answer"] == "1876"
 
 
 def test_answer_drops_ungrounded_output():

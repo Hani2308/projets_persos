@@ -10,6 +10,7 @@ Tools, in the order an agent usually needs them:
     run_sql         free SQL, checked by the guard, row-capped, time-limited, audited
 """
 import argparse
+import json
 import os
 from pathlib import Path
 
@@ -88,7 +89,17 @@ def build(db_path, catalog_path, audit_path=None, max_rows=200, timeout_s=5.0):
         cols, rows, suppressed = sem.suppress_small_groups(cols, rows)
         audit.write(tool="query_metric", decision="ok", sql=sql, params=params, rows=len(rows), suppressed=suppressed, ms=round(ms, 1))
         out = {"columns": cols, "rows": [list(r) for r in rows], "sql": sql}
-        if suppressed:
+        if not rows and filters:
+            # the usual cause is a value spelled differently from the data ("month-to-month")
+            hints = {}
+            for f in filters:
+                dim = sem.dimensions.get(f.get("dimension"), {}).get("sql")
+                if dim:
+                    _, vals, _ = wh.query(f"SELECT DISTINCT {dim} FROM {sem.base} LIMIT 20")
+                    hints[f["dimension"]] = [v[0] for v in vals]
+            out["note"] = ("No rows returned: either no subscriber matches the filters, or the groups are below "
+                           f"the minimum size of {sem.min_group_size}. Valid values: ") + json.dumps(hints, default=str)
+        if suppressed and rows:
             out["note"] = f"{suppressed} group(s) with fewer than {sem.min_group_size} subscribers were hidden."
         return out
 
