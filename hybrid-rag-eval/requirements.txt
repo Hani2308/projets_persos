@@ -1,0 +1,10 @@
+numpy>=1.26
+scipy>=1.11
+lightgbm>=4.3
+wordllama>=0.4
+matplotlib>=3.8
+anthropic>=0.40
+httpx>=0.27
+pytest>=8
+# optional, for contextual embedding models (bge, e5):
+# sentence-transformers>=3.0

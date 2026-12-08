@@ -1,0 +1,49 @@
+{
+  "fusion(bm25 + 0.3*dense)": {
+    "recall@1": 0.7427462887989204,
+    "recall@3": 0.8623481781376519,
+    "recall@5": 0.8937246963562753,
+    "recall@10": 0.9291497975708503,
+    "ndcg@10": 0.8381810309935538,
+    "mrr@20": 0.810287517868329
+  },
+  "fusion + lambdamart": {
+    "recall@1": 0.7869433198380567,
+    "recall@3": 0.8883265856950068,
+    "recall@5": 0.9141363022941971,
+    "recall@10": 0.9411268556005398,
+    "ndcg@10": 0.8667733743985965,
+    "mrr@20": 0.8437937486257654,
+    "recall@1_ci95": [
+      0.77631157219973,
+      0.7977437584345479
+    ],
+    "ms_per_query_rerank": 1.7
+  },
+  "feature_gain": {
+    "bm25_rel": 0.6965,
+    "bm25_rank": 0.1358,
+    "best_sent_idf_cov": 0.0355,
+    "dense_rel": 0.0344,
+    "dense_rank": 0.017,
+    "idf_coverage": 0.0168,
+    "bigram_overlap": 0.0145,
+    "dense": 0.0071,
+    "bm25": 0.0066,
+    "min_window": 0.0064,
+    "p_caps": 0.0058,
+    "fused": 0.0054,
+    "title_overlap": 0.0049,
+    "p_len": 0.0047,
+    "coverage": 0.0027,
+    "p_numbers": 0.0021,
+    "q_len": 0.0018,
+    "p_years": 0.0012,
+    "q_when": 0.0004,
+    "q_who": 0.0002,
+    "q_howmany": 0.0001,
+    "q_where": 0.0001
+  },
+  "train_queries": 19066,
+  "candidate_depth": 30
+}
