@@ -1,0 +1,38 @@
+name: tests
+on:
+  push:
+    paths: ["hybrid-rag-eval/**", "governed-warehouse-mcp/**", "darija-sentiment/**", ".github/workflows/tests.yml"]
+  pull_request:
+
+jobs:
+  governed-warehouse-mcp:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: governed-warehouse-mcp}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e ".[dev]"
+      - run: python scripts/build_demo_db.py
+      - run: pytest -q
+      - run: python scripts/eval_guard.py
+
+  hybrid-rag-eval:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: hybrid-rag-eval}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install numpy scipy pytest
+      - run: python -m pytest -q tests
+
+  darija-sentiment:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: darija-sentiment}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests
