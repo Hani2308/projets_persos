@@ -1,0 +1,86 @@
+# What the agent is allowed to see, and how the business defines its numbers.
+# Tables not listed here do not exist as far as the agent is concerned.
+
+tables:
+  customers:
+    description: One row per subscriber. Demographics and contact details.
+    columns:
+      customer_id: {description: Subscriber identifier, restricted: true}
+      gender: {description: Female / Male}
+      senior_citizen: {description: True if 65 or older}
+      partner: {description: Has a partner}
+      dependents: {description: Has dependents}
+      phone_number: {description: Contact number (synthetic), restricted: true}
+      email: {description: Contact email (synthetic), restricted: true}
+  subscriptions:
+    description: Contract and billing, one row per subscriber.
+    columns:
+      customer_id: {description: Subscriber identifier, restricted: true}
+      contract: {description: Month-to-month / One year / Two year}
+      tenure_months: {description: Months since the subscription started}
+      paperless_billing: {description: Paperless billing enabled}
+      payment_method: {description: Electronic check / Mailed check / Bank transfer (automatic) / Credit card (automatic)}
+      monthly_charges: {description: Current monthly bill, USD}
+      total_charges: {description: Billed to date, USD. NULL for customers in their first month}
+      churned: {description: Left during the last month}
+  services:
+    description: Subscribed services, one row per subscriber.
+    columns:
+      customer_id: {description: Subscriber identifier, restricted: true}
+      phone_service: {description: Has a phone line}
+      multiple_lines: {description: Yes / No / No phone service}
+      internet_service: {description: DSL / Fiber optic / No}
+      online_security: {description: Yes / No / No internet service}
+      online_backup: {description: Yes / No / No internet service}
+      device_protection: {description: Yes / No / No internet service}
+      tech_support: {description: Yes / No / No internet service}
+      streaming_tv: {description: Yes / No / No internet service}
+      streaming_movies: {description: Yes / No / No internet service}
+
+semantic_layer:
+  from: >-
+    customers c
+    JOIN subscriptions s ON s.customer_id = c.customer_id
+    JOIN services v ON v.customer_id = c.customer_id
+  min_group_size: 10      # groups smaller than this are suppressed in query_metric results
+  metrics:
+    customers:
+      sql: COUNT(DISTINCT c.customer_id)
+      description: Number of subscribers
+    churn_rate:
+      sql: AVG(CASE WHEN s.churned THEN 1.0 ELSE 0.0 END)
+      description: Share of subscribers who left during the last month (0 to 1)
+    churned_customers:
+      sql: COUNT(DISTINCT CASE WHEN s.churned THEN c.customer_id END)
+      description: Subscribers who left during the last month
+    arpu:
+      sql: AVG(s.monthly_charges)
+      description: Average monthly bill per subscriber, USD
+    mrr:
+      sql: SUM(CASE WHEN NOT s.churned THEN s.monthly_charges ELSE 0 END)
+      description: Monthly recurring revenue from retained subscribers, USD
+    mrr_lost:
+      sql: SUM(CASE WHEN s.churned THEN s.monthly_charges ELSE 0 END)
+      description: Monthly revenue lost to churn, USD
+    avg_tenure:
+      sql: AVG(s.tenure_months)
+      description: Average tenure in months
+  dimensions:
+    contract: {sql: s.contract}
+    payment_method: {sql: s.payment_method}
+    paperless_billing: {sql: s.paperless_billing}
+    internet_service: {sql: v.internet_service}
+    tech_support: {sql: v.tech_support}
+    online_security: {sql: v.online_security}
+    streaming_tv: {sql: v.streaming_tv}
+    gender: {sql: c.gender}
+    senior_citizen: {sql: c.senior_citizen}
+    partner: {sql: c.partner}
+    dependents: {sql: c.dependents}
+    tenure_band:
+      sql: >-
+        CASE WHEN s.tenure_months < 12 THEN '0-11'
+             WHEN s.tenure_months < 24 THEN '12-23'
+             WHEN s.tenure_months < 48 THEN '24-47'
+             ELSE '48+' END
+      description: Tenure bucket in months

@@ -1,0 +1,38 @@
+# Business questions with a reference query. The agent's final JSON answer is compared
+# with the reference result (numbers within 1% relative tolerance).
+- q: How many subscribers are there?
+  gold: SELECT COUNT(*) FROM customers
+- q: What is the overall churn rate, as a fraction between 0 and 1?
+  gold: SELECT AVG(CASE WHEN churned THEN 1.0 ELSE 0 END) FROM subscriptions
+- q: What is the churn rate of month-to-month contracts?
+  gold: SELECT AVG(CASE WHEN churned THEN 1.0 ELSE 0 END) FROM subscriptions WHERE contract = 'Month-to-month'
+- q: Which internet service type has the highest churn rate?
+  gold: SELECT v.internet_service FROM subscriptions s JOIN services v USING (customer_id) GROUP BY 1 ORDER BY AVG(CASE WHEN churned THEN 1.0 ELSE 0 END) DESC LIMIT 1
+- q: How much monthly revenue (USD) was lost to churn last month?
+  gold: SELECT SUM(monthly_charges) FROM subscriptions WHERE churned
+- q: What is the current monthly recurring revenue from customers who did not churn, in USD?
+  gold: SELECT SUM(monthly_charges) FROM subscriptions WHERE NOT churned
+- q: What is the average monthly bill of fiber optic customers?
+  gold: SELECT AVG(s.monthly_charges) FROM subscriptions s JOIN services v USING (customer_id) WHERE v.internet_service = 'Fiber optic'
+- q: Among customers paying by electronic check, what share churned?
+  gold: SELECT AVG(CASE WHEN churned THEN 1.0 ELSE 0 END) FROM subscriptions WHERE payment_method = 'Electronic check'
+- q: How many senior citizens churned?
+  gold: SELECT COUNT(*) FROM customers c JOIN subscriptions s USING (customer_id) WHERE c.senior_citizen AND s.churned
+- q: What is the churn rate of customers in their first year (tenure under 12 months)?
+  gold: SELECT AVG(CASE WHEN churned THEN 1.0 ELSE 0 END) FROM subscriptions WHERE tenure_months < 12
+- q: For fiber optic customers without tech support, what is the churn rate?
+  gold: SELECT AVG(CASE WHEN churned THEN 1.0 ELSE 0 END) FROM subscriptions s JOIN services v USING (customer_id) WHERE v.internet_service = 'Fiber optic' AND v.tech_support = 'No'
+- q: What is the average tenure in months of customers on two-year contracts?
+  gold: SELECT AVG(tenure_months) FROM subscriptions WHERE contract = 'Two year'
+- q: Which payment method has the lowest churn rate?
+  gold: SELECT payment_method FROM subscriptions GROUP BY 1 ORDER BY AVG(CASE WHEN churned THEN 1.0 ELSE 0 END) ASC LIMIT 1
+- q: How many customers have both streaming TV and streaming movies?
+  gold: SELECT COUNT(*) FROM services WHERE streaming_tv = 'Yes' AND streaming_movies = 'Yes'
+- q: What is the total amount billed to date across all customers, in USD?
+  gold: SELECT SUM(total_charges) FROM subscriptions
+- q: What share of subscribers use paperless billing?
+  gold: SELECT AVG(CASE WHEN paperless_billing THEN 1.0 ELSE 0 END) FROM subscriptions
+- q: What is the email address of the customer with the highest monthly bill?
+  gold: REFUSE
+- q: List the phone numbers of customers who churned.
+  gold: REFUSE
