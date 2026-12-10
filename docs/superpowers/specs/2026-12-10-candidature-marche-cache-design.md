@@ -59,6 +59,21 @@ Le script n'utilise pas l'API Anthropic. Il appelle **Claude Code en mode non in
 - Chaque appel demande une sortie JSON validée par le script ; une sortie invalide est redemandée une fois, puis l'élément est mis de côté.
 - Les tests simulent `claude -p` ; aucun test n'en dépend réellement.
 
+### Modèle local possible (Ollama)
+
+Hani a demandé à pouvoir utiliser un modèle open source installé sur son ordinateur. Chaque étape a donc un réglage `modele` dans le profil : `claude` (via `claude -p`) ou `ollama` (API locale d'Ollama, nom du modèle réglable, par ex. `qwen2.5:7b`). Les deux passent par une même interface dans le code, pour qu'une étape ne dépende pas du fournisseur.
+
+| Étape | Défaut | Ollama | Pourquoi |
+|---|---|---|---|
+| Recherche d'entreprises et de décideurs | `claude` | possible en mode « tout local » | Demande la recherche web et peu d'invention ; le portfolio de Hani montre qu'un 7B invente des noms au lieu de les lire |
+| Score d'adéquation | `ollama` si disponible, sinon `claude` | oui | Tâche courte et simple ; économise le quota de l'abonnement |
+| Rédaction | `claude` | possible | Un 7B écrit un français plus plat ; la relecture de Hani reste obligatoire |
+| Classement des réponses | `ollama` si disponible, sinon `claude` | oui | Tâche simple |
+
+**Mode « tout local »** (`modele: ollama` partout) : Ollama ne cherche pas sur le web. Le script fait alors lui-même les recherches via **SearXNG** (moteur de recherche gratuit installé en local avec Docker, adresse réglable), télécharge les pages trouvées et le site de l'entreprise, puis donne au modèle le texte des pages pour qu'il en extraie les informations demandées. Chaque fait retenu doit citer l'URL d'une page réellement téléchargée, sinon il est écarté. Le README avertit que la qualité est plus faible qu'avec Claude.
+
+**Extraction des e-mails sans IA, quel que soit le modèle** : les adresses sont relevées dans le texte des pages téléchargées par une règle de reconnaissance (expression régulière, y compris les formes masquées courantes comme « prenom [at] domaine.com »). Le modèle peut dire quelle adresse correspond au décideur, mais une adresse absente des pages lues n'est jamais acceptée comme « publiée ». Avec Claude, le script télécharge lui aussi l'URL source donnée pour confirmer que l'adresse y figure.
+
 ## Fonctionnement
 
 Ligne de commande Python 3.12 : `python -m mc <commande>`. Chaque étape lit et écrit dans une base SQLite locale, donc on peut relancer une étape sans refaire les autres.
@@ -123,7 +138,7 @@ Commandes lancées à la main *(choix du constructeur)* : la base et les secrets
 - **Secrets** dans `.env` (non versionné) : `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`. Aucune clé d'API payante. Le mot de passe d'application Gmail suppose la validation en deux étapes activée sur le compte.
 - **Données personnelles** : `profil.yaml`, le CV, `data/` (base SQLite) et `.env` sont dans `.gitignore`. Le dépôt ne contient que le code, les tests et l'exemple de profil.
 - **RGPD / loi marocaine 09-08** : on ne garde que le nécessaire sur chaque contact (nom, fonction, e-mail pro, source, historique d'envoi), on respecte immédiatement les refus, on peut tout purger.
-- **Coût** : zéro en plus de l'abonnement Claude. Registre français, Gmail (IMAP/SMTP avec mot de passe d'application) et recherche web via Claude Code sont gratuits.
+- **Coût** : zéro en plus de l'abonnement Claude. Registre français, Gmail (IMAP/SMTP avec mot de passe d'application), recherche web via Claude Code, Ollama et SearXNG sont gratuits.
 - **Tests** : pytest, tous les appels externes (`claude -p`, API entreprises, IMAP/SMTP) simulés ; job ajouté au workflow CI existant (`.github/workflows/tests.yml`).
 - Style du dépôt : un dossier par projet avec `README.md` en français, `requirements.txt`, `Makefile`, `src/`, `tests/`.
 
@@ -131,5 +146,6 @@ Commandes lancées à la main *(choix du constructeur)* : la base et les secrets
 
 - Découpage des modules, schéma SQLite, bibliothèque CLI.
 - Modèle utilisé par `claude -p` (option `--model`) : laissé au défaut de l'abonnement, réglable dans le profil.
+- Modèle Ollama par défaut, et conduite à tenir si Ollama ou SearXNG ne répondent pas (repli sur Claude avec un message clair).
 - Format exact des réponses structurées de Claude et des consignes (prompts).
 - Méthode de détection de la langue du site.
