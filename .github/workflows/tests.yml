@@ -1,7 +1,7 @@
 name: tests
 on:
   push:
-    paths: ["hybrid-rag-eval/**", "governed-warehouse-mcp/**", "darija-sentiment/**", ".github/workflows/tests.yml"]
+    paths: ["hybrid-rag-eval/**", "governed-warehouse-mcp/**", "darija-sentiment/**", "churn-explainer/**", ".github/workflows/tests.yml"]
   pull_request:
 
 jobs:
@@ -36,3 +36,13 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
       - run: python -m pytest -q tests
+
+  churn-explainer:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: churn-explainer}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
