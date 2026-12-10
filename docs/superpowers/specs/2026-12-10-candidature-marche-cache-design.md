@@ -45,11 +45,19 @@ Le but est de décrocher des entretiens. La valeur « portfolio » passe au seco
 
 | Approche | Pour | Contre |
 |---|---|---|
-| **A. Script Python + recherche web par IA + registre français + Hunter** (retenue) | Couvre les 3 pays de la même façon ; gratuit ou presque ; Hani garde la main (brouillons) | Qualité des contacts variable hors France ; dépend de la recherche web de Claude |
+| **A. Script Python + recherche web par IA + registre français** (retenue) | Couvre les 3 pays de la même façon ; gratuit (abonnement Claude seulement) ; Hani garde la main (brouillons) | Qualité des contacts variable hors France ; dépend de la recherche web de Claude |
 | B. Base de contacts commerciale (Apollo, Lusha) | Contacts vérifiés, filtre par fonction | 50 à 100 €/mois pour l'API, Maroc mal couvert |
 | C. Pas de code, Claude en session | Rien à installer | Rien d'automatique, suivi des relances fragile |
 
-Hani a choisi **A**.
+Hani a choisi **A**, avec une contrainte ajoutée ensuite : **tout doit être gratuit, en dehors de son abonnement Claude**. Donc pas de clé API Anthropic (facturée à part) et pas de Hunter.
+
+### Comment Claude est appelé
+
+Le script n'utilise pas l'API Anthropic. Il appelle **Claude Code en mode non interactif** sur l'ordinateur de Hani (`claude -p "<consigne>" --output-format json`, avec l'outil de recherche web autorisé). Cet usage est couvert par l'abonnement de Hani. Conséquences :
+- Claude Code doit être installé et connecté à son compte.
+- Les quotas d'usage de l'abonnement s'appliquent : traitement par lots (environ 20 entreprises par appel de `mc chercher`), reprise possible après une limite atteinte, sans perdre ce qui est déjà fait.
+- Chaque appel demande une sortie JSON validée par le script ; une sortie invalide est redemandée une fois, puis l'élément est mis de côté.
+- Les tests simulent `claude -p` ; aucun test n'en dépend réellement.
 
 ## Fonctionnement
 
@@ -61,7 +69,7 @@ Postes visés, pays et villes, tailles d'entreprise, secteurs à exclure, langue
 
 ### 1. `mc chercher` : trouver les entreprises
 
-- Pour chaque couple (pays, ville), Claude (API Anthropic, outil de recherche web côté serveur) dresse une liste d'entreprises privées qui ont ou pourraient avoir un besoin data/IA : ESN et cabinets de conseil, fintech, banques et assurances privées, e-commerce, industrie, start-ups. Sortie structurée : nom, site web, ville, taille estimée, secteur, **une raison concrète de les contacter** avec la source (page web, article, offre data publiée récemment ailleurs, levée de fonds…).
+- Pour chaque couple (pays, ville), Claude (via `claude -p`, avec recherche web) dresse une liste d'entreprises privées qui ont ou pourraient avoir un besoin data/IA : ESN et cabinets de conseil, fintech, banques et assurances privées, e-commerce, industrie, start-ups. Sortie structurée : nom, site web, ville, taille estimée, secteur, **une raison concrète de les contacter** avec la source (page web, article, offre data publiée récemment ailleurs, levée de fonds…).
 - **France** : chaque entreprise est vérifiée dans l'API publique Recherche d'entreprises (`recherche-entreprises.api.gouv.fr`, gratuite, sans clé). On récupère SIREN, effectif et dirigeants, et on écarte les structures publiques (indicateur « service public » et nature juridique). Une entreprise introuvable reste dans la liste, marquée « non vérifiée ».
 - **Maroc et Luxembourg** : pas de registre exploitable ; on garde ce que trouve la recherche web, et on exclut le public par consigne et par mots-clés (ministère, office, agence nationale, commune…).
 - Dédoublonnage par domaine du site web.
@@ -71,9 +79,14 @@ Postes visés, pays et villes, tailles d'entreprise, secteurs à exclure, langue
 
 - Décideur visé selon la taille : moins de 50 personnes → fondateur ou PDG ; 50 à 500 → CTO ou responsable data ; plus de 500 → responsable data/IA, sinon responsable du recrutement tech.
 - Nom du décideur : dirigeants du registre (France, petites structures) ; sinon recherche web par Claude (page équipe du site, presse).
-- E-mail : **Hunter** (Email Finder avec nom + domaine, ou Domain Search filtré par service). On garde le score de confiance de Hunter.
-- Si Hunter ne trouve rien : adresse devinée sur le format le plus courant du domaine, marquée **« non vérifiée »**. Par défaut, ces contacts ne reçoivent pas de candidature ; une option permet de les inclure.
-- Quota Hunter suivi pour ne pas dépasser l'offre gratuite sans le savoir.
+- E-mail, sans service payant, par ordre de fiabilité (Claude cherche, le script vérifie la cohérence et applique les règles) :
+  1. **publiée** : l'adresse du décideur trouvée telle quelle (site, presse, conférences, dépôts publics), avec l'URL source ;
+  2. **probable** : au moins une adresse nominative publiée sur le même domaine révèle le format (`prenom.nom@`, `pnom@`…), appliqué au nom du décideur ; on garde l'adresse témoin et sa source ;
+  3. **générique** : adresse publiée de type `recrutement@`, `jobs@`, `careers@`, `contact@` ; l'objet porte « À l'attention de [nom, fonction] ».
+- **Jamais d'adresse inventée sans preuve** : sans aucun des trois, l'entreprise est mise de côté.
+- Le domaine du mail doit correspondre au site de l'entreprise (pas de webmail).
+- Un rebond invalide l'adresse ; si elle était « probable », on retente une fois avec l'adresse générique, sinon l'entreprise est écartée.
+- Vérification d'adresse par connexion SMTP directe exclue (souvent bloquée, peu fiable, risquée pour la réputation).
 
 ### 3. `mc rediger` : écrire les candidatures
 
@@ -107,16 +120,16 @@ Commandes lancées à la main *(choix du constructeur)* : la base et les secrets
 
 ## Contraintes
 
-- **Secrets** dans `.env` (non versionné) : `ANTHROPIC_API_KEY`, `HUNTER_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`. Le mot de passe d'application Gmail suppose la validation en deux étapes activée sur le compte.
+- **Secrets** dans `.env` (non versionné) : `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`. Aucune clé d'API payante. Le mot de passe d'application Gmail suppose la validation en deux étapes activée sur le compte.
 - **Données personnelles** : `profil.yaml`, le CV, `data/` (base SQLite) et `.env` sont dans `.gitignore`. Le dépôt ne contient que le code, les tests et l'exemple de profil.
 - **RGPD / loi marocaine 09-08** : on ne garde que le nécessaire sur chaque contact (nom, fonction, e-mail pro, source, historique d'envoi), on respecte immédiatement les refus, on peut tout purger.
-- **Coût** : Claude de l'ordre de quelques euros par centaine d'entreprises traitées ; Hunter gratuit jusqu'à 25 recherches par mois, payant au-delà.
-- **Tests** : pytest, tous les appels externes (Anthropic, API entreprises, Hunter, IMAP/SMTP) simulés ; job ajouté au workflow CI existant (`.github/workflows/tests.yml`).
+- **Coût** : zéro en plus de l'abonnement Claude. Registre français, Gmail (IMAP/SMTP avec mot de passe d'application) et recherche web via Claude Code sont gratuits.
+- **Tests** : pytest, tous les appels externes (`claude -p`, API entreprises, IMAP/SMTP) simulés ; job ajouté au workflow CI existant (`.github/workflows/tests.yml`).
 - Style du dépôt : un dossier par projet avec `README.md` en français, `requirements.txt`, `Makefile`, `src/`, `tests/`.
 
 ## Décisions laissées au constructeur
 
 - Découpage des modules, schéma SQLite, bibliothèque CLI.
-- Modèle Claude et réglages (un modèle plus léger pour le score, le plus capable pour la rédaction si le coût reste faible).
+- Modèle utilisé par `claude -p` (option `--model`) : laissé au défaut de l'abonnement, réglable dans le profil.
 - Format exact des réponses structurées de Claude et des consignes (prompts).
 - Méthode de détection de la langue du site.
